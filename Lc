@@ -1,0 +1,516 @@
+--// PAINEL LC KNALHA - LocalScript
+
+-- SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+local player = Players.LocalPlayer
+
+-- CONFIG
+local AIMBOT = false
+local AIM_MODE = "Head"
+local FOV_RADIUS = 120
+local PANEL_VISIBLE = true
+local TEAM_CHECK = true
+local WALL_CHECK = true
+local ESP_ACTIVE = false
+local AIMBOT_CONNECTION
+local highlights = {}
+
+---------------------------------------------------
+-- GUI
+---------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "PainelLC_KNALHA"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local clickSound = Instance.new("Sound")
+clickSound.SoundId = "rbxassetid://12221967"
+clickSound.Volume = 0.6
+clickSound.Parent = gui
+
+---------------------------------------------------
+-- PAINEL
+---------------------------------------------------
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.fromOffset(270,330)
+main.Position = UDim2.new(0.05,0,0.2,0)
+main.BackgroundColor3 = Color3.fromRGB(12,12,12)
+main.BorderSizePixel = 0
+Instance.new("UICorner", main).CornerRadius = UDim.new(0,12)
+
+local mainStroke = Instance.new("UIStroke", main)
+mainStroke.Thickness = 2.5
+mainStroke.Color = Color3.fromRGB(0,200,255)
+
+local strokeGradient = Instance.new("UIGradient", mainStroke)
+strokeGradient.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(0,255,255)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(0,160,255)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0,90,200)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(0,160,255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(0,255,255)),
+})
+strokeGradient.Rotation = 0
+
+---------------------------------------------------
+-- DRAG DO PAINEL
+---------------------------------------------------
+do
+	local dragging = false
+	local dragStart, startPos
+
+	main.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 
+		or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = main.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement
+			or input.UserInputType==Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			main.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	main.InputEnded:Connect(function(input)
+		if dragging then
+			dragging = false
+			local screen = Camera.ViewportSize
+			local x = main.AbsolutePosition.X
+			local y = main.AbsolutePosition.Y
+			local snapX = x < screen.X/2 and 10 or screen.X - main.Size.X.Offset - 10
+			local snapY = math.clamp(y,10,screen.Y - main.Size.Y.Offset - 10)
+			main:TweenPosition(
+				UDim2.fromOffset(snapX, snapY),
+				Enum.EasingDirection.Out,
+				Enum.EasingStyle.Quad,
+				0.25,
+				true
+			)
+		end
+	end)
+end
+
+---------------------------------------------------
+-- TOP BAR
+---------------------------------------------------
+local top = Instance.new("Frame", main)
+top.Size = UDim2.new(1,0,0,40)
+top.BackgroundColor3 = Color3.fromRGB(0,100,180)
+top.BorderSizePixel = 0
+Instance.new("UICorner", top).CornerRadius = UDim.new(0,12)
+
+local title = Instance.new("TextLabel", top)
+title.Size = UDim2.new(1,-40,1,0)
+title.Position = UDim2.fromOffset(10,0)
+title.BackgroundTransparency = 1
+title.Text = "LC KNALHA"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 20
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = Color3.fromRGB(0,230,255)
+
+local closeBtn = Instance.new("TextButton", top)
+closeBtn.Size = UDim2.fromOffset(32,32)
+closeBtn.Position = UDim2.new(1,-36,0,4)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 18
+closeBtn.TextColor3 = Color3.fromRGB(255,90,90)
+closeBtn.BackgroundColor3 = Color3.fromRGB(25,25,25)
+closeBtn.BorderSizePixel = 0
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(1,0)
+
+---------------------------------------------------
+-- TOGGLE MODERNO
+---------------------------------------------------
+local function createToggle(text, y, default, callback)
+	local holder = Instance.new("Frame", main)
+	holder.Position = UDim2.fromOffset(20, y)
+	holder.Size = UDim2.fromOffset(230, 36)
+	holder.BackgroundTransparency = 1
+
+	local label = Instance.new("TextLabel", holder)
+	label.Size = UDim2.new(1, -60, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 14
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextColor3 = Color3.fromRGB(0,210,255)
+
+	local toggle = Instance.new("Frame", holder)
+	toggle.Position = UDim2.new(1, -50, 0.5, -12)
+	toggle.Size = UDim2.fromOffset(44, 24)
+	toggle.BackgroundColor3 = Color3.fromRGB(40,40,40)
+	toggle.BorderSizePixel = 0
+	Instance.new("UICorner", toggle).CornerRadius = UDim.new(1,0)
+
+	local knob = Instance.new("Frame", toggle)
+	knob.Size = UDim2.fromOffset(20,20)
+	knob.Position = default and UDim2.fromOffset(22,2) or UDim2.fromOffset(2,2)
+	knob.BackgroundColor3 = default and Color3.fromRGB(0,200,255) or Color3.fromRGB(120,120,120)
+	knob.BorderSizePixel = 0
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1,0)
+
+	local state = default
+
+	local function refresh()
+		clickSound:Play()
+		knob:TweenPosition(
+			state and UDim2.fromOffset(22,2) or UDim2.fromOffset(2,2),
+			Enum.EasingDirection.Out,
+			Enum.EasingStyle.Quad,
+			0.2,true
+		)
+		knob.BackgroundColor3 = state
+			and Color3.fromRGB(0,200,255)
+			or Color3.fromRGB(120,120,120)
+		callback(state)
+	end
+
+	toggle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+			state = not state
+			refresh()
+		end
+	end)
+
+	refresh()
+end
+
+---------------------------------------------------
+-- TARGET
+---------------------------------------------------
+local targetBtn = Instance.new("TextButton", main)
+targetBtn.Position = UDim2.fromOffset(20,155)
+targetBtn.Size = UDim2.fromOffset(230,32)
+targetBtn.Text = "TARGET: HEAD"
+targetBtn.Font = Enum.Font.GothamBold
+targetBtn.TextSize = 14
+targetBtn.TextColor3 = Color3.fromRGB(0,210,255)
+targetBtn.BackgroundColor3 = Color3.fromRGB(20,20,20)
+targetBtn.BorderSizePixel = 0
+Instance.new("UICorner", targetBtn)
+
+targetBtn.MouseButton1Click:Connect(function()
+	clickSound:Play()
+	AIM_MODE = AIM_MODE=="Head" and "Chest" or "Head"
+	targetBtn.Text = "TARGET: "..string.upper(AIM_MODE)
+end)
+
+---------------------------------------------------
+-- FOV
+---------------------------------------------------
+local fovLabel = Instance.new("TextLabel", main)
+fovLabel.Position = UDim2.fromOffset(20,92)
+fovLabel.Size = UDim2.fromOffset(230,18)
+fovLabel.BackgroundTransparency = 1
+fovLabel.Text = "FOV: "..FOV_RADIUS
+fovLabel.Font = Enum.Font.Gotham
+fovLabel.TextSize = 14
+fovLabel.TextColor3 = Color3.fromRGB(0,210,255)
+
+local minus = Instance.new("TextButton", main)
+minus.Position = UDim2.fromOffset(20,115)
+minus.Size = UDim2.fromOffset(110,32)
+minus.Text = "-"
+minus.Font = Enum.Font.GothamBold
+minus.TextSize = 22
+minus.TextColor3 = Color3.fromRGB(0,210,255)
+minus.BackgroundColor3 = Color3.fromRGB(20,20,20)
+Instance.new("UICorner", minus)
+
+local plus = minus:Clone()
+plus.Parent = main
+plus.Position = UDim2.fromOffset(140,115)
+plus.Text = "+"
+
+-- FOV CÍRCULO CENTRALIZADO E SUBIDO 22 PIXELS
+local fovCircle = Instance.new("Frame", gui)
+fovCircle.AnchorPoint = Vector2.new(0.5,0.5)
+fovCircle.Position = UDim2.new(0.5,0,0.5,-22)
+fovCircle.Size = UDim2.fromOffset(FOV_RADIUS*2,FOV_RADIUS*2)
+fovCircle.BackgroundTransparency = 1
+fovCircle.Visible = false
+Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(1,0)
+
+local fovStroke = Instance.new("UIStroke", fovCircle)
+fovStroke.Color = Color3.fromRGB(0,210,255)
+fovStroke.Thickness = 2
+
+---------------------------------------------------
+-- BOTÃO FLUTUANTE ☠ RGB
+---------------------------------------------------
+local hideBtn = Instance.new("TextButton", gui)
+hideBtn.Size = UDim2.fromOffset(55,55)
+hideBtn.Position = UDim2.new(0.1,0,0.5,0)
+hideBtn.Text = ""
+hideBtn.BackgroundColor3 = Color3.fromRGB(15,15,15)
+hideBtn.BorderSizePixel = 0
+hideBtn.ZIndex = 10
+Instance.new("UICorner", hideBtn).CornerRadius = UDim.new(1,0)
+
+local skull = Instance.new("TextLabel", hideBtn)
+skull.Size = UDim2.fromScale(1,1)
+skull.BackgroundTransparency = 1
+skull.Text = "☠"
+skull.Font = Enum.Font.GothamBlack
+skull.TextScaled = true
+skull.TextColor3 = Color3.fromRGB(0,210,255)
+skull.ZIndex = hideBtn.ZIndex + 1
+
+hideBtn.MouseButton1Click:Connect(function()
+	clickSound:Play()
+	PANEL_VISIBLE = not PANEL_VISIBLE
+	main.Visible = PANEL_VISIBLE
+end)
+
+---------------------------------------------------
+-- DRAG DO BOTÃO FLUTUANTE
+---------------------------------------------------
+do
+	local dragging = false
+	local dragStart, startPos
+
+	hideBtn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = hideBtn.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement
+			or input.UserInputType==Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			hideBtn.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	hideBtn.InputEnded:Connect(function(input)
+		if dragging then
+			dragging = false
+			local screen = Camera.ViewportSize
+			local x = hideBtn.AbsolutePosition.X
+			local y = hideBtn.AbsolutePosition.Y
+			local snapX = x < screen.X/2 and 10 or screen.X - hideBtn.Size.X.Offset - 10
+			local snapY = math.clamp(y,10,screen.Y - hideBtn.Size.Y.Offset - 10)
+			hideBtn:TweenPosition(
+				UDim2.fromOffset(snapX,snapY),
+				Enum.EasingDirection.Out,
+				Enum.EasingStyle.Quad,
+				0.25,true
+			)
+		end
+	end)
+end
+
+---------------------------------------------------
+-- TOGGLES
+---------------------------------------------------
+createToggle("AIMBOT",55,false,function(v)
+	AIMBOT=v
+	fovCircle.Visible=v
+end)
+
+createToggle("TEAM CHECK",192,true,function(v)
+	TEAM_CHECK=v
+end)
+
+createToggle("WALL CHECK",229,true,function(v)
+	WALL_CHECK=v
+end)
+
+createToggle("ESP",266,false,function(v)
+	ESP_ACTIVE = v
+end)
+
+---------------------------------------------------
+-- FOV UPDATE
+---------------------------------------------------
+local function updateFOV()
+	FOV_RADIUS = math.clamp(FOV_RADIUS,50,200)
+	fovCircle.Size = UDim2.fromOffset(FOV_RADIUS*2,FOV_RADIUS*2)
+	fovLabel.Text = "FOV: "..FOV_RADIUS
+end
+
+plus.MouseButton1Click:Connect(function()
+	clickSound:Play()
+	FOV_RADIUS+=10
+	updateFOV()
+end)
+
+minus.MouseButton1Click:Connect(function()
+	clickSound:Play()
+	FOV_RADIUS-=10
+	updateFOV()
+end)
+
+---------------------------------------------------
+-- WALL CHECK
+---------------------------------------------------
+local function wallCheck(part)
+	if not WALL_CHECK then return true end
+	local origin = Camera.CFrame.Position
+	local direction = part.Position - origin
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {player.Character}
+	params.FilterType = Enum.RaycastFilterType.Blacklist
+	local result = workspace:Raycast(origin,direction,params)
+	return result and result.Instance:IsDescendantOf(part.Parent)
+end
+
+---------------------------------------------------
+-- GET TARGET
+---------------------------------------------------
+local function getTarget()
+	local closest,dist=nil,FOV_RADIUS
+	local center=Vector2.new(Camera.ViewportSize.X/2,Camera.ViewportSize.Y/2 - 22)
+	for _,plr in ipairs(Players:GetPlayers()) do
+		if plr~=player and plr.Character then
+			if TEAM_CHECK and plr.Team==player.Team then continue end
+			local hum=plr.Character:FindFirstChild("Humanoid")
+			if hum and hum.Health>0 then
+				local part = AIM_MODE=="Head" and plr.Character:FindFirstChild("Head")
+					or plr.Character:FindFirstChild("UpperTorso")
+					or plr.Character:FindFirstChild("Torso")
+				if part and wallCheck(part) then
+					local pos,vis=Camera:WorldToViewportPoint(part.Position)
+					if vis then
+						local mag=(Vector2.new(pos.X,pos.Y)-center).Magnitude
+						if mag<dist then dist=mag closest=part end
+					end
+				end
+			end
+		end
+	end
+	return closest
+end
+
+---------------------------------------------------
+-- AIMBOT LOOP
+---------------------------------------------------
+AIMBOT_CONNECTION = RunService.RenderStepped:Connect(function()
+	if AIMBOT then
+		local target=getTarget()
+		if target then
+			Camera.CFrame = CFrame.new(Camera.CFrame.Position,target.Position)
+		end
+	end
+end)
+
+---------------------------------------------------
+-- ESP LOOP
+---------------------------------------------------
+local highlightTemplate = Instance.new("Highlight")
+highlightTemplate.Name = "Highlight"
+highlightTemplate.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+local function addHighlight(plr)
+    if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+        if plr.Character.HumanoidRootPart:FindFirstChild("Highlight") then return end
+        local hl = highlightTemplate:Clone()
+        hl.Adornee = plr.Character
+        hl.Parent = plr.Character:FindFirstChild("HumanoidRootPart")
+        hl.Name = "Highlight"
+        highlights[plr] = hl
+    end
+end
+
+local function removeHighlight(plr)
+    if highlights[plr] then
+        highlights[plr]:Destroy()
+        highlights[plr] = nil
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    if ESP_ACTIVE then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= player then
+                local isTeammate = plr.Team == player.Team
+                local shouldHighlight = not TEAM_CHECK or not isTeammate
+                if shouldHighlight then
+                    addHighlight(plr)
+                else
+                    removeHighlight(plr)
+                end
+            end
+        end
+    else
+        for plr,_ in pairs(highlights) do
+            removeHighlight(plr)
+        end
+    end
+end)
+
+Players.PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(function()
+        if ESP_ACTIVE then
+            addHighlight(plr)
+        end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    removeHighlight(plr)
+end)
+
+---------------------------------------------------
+-- RGB / BORDA CORRENDO
+---------------------------------------------------
+task.spawn(function()
+	local t=0
+	while gui.Parent do
+		t+=0.02
+		strokeGradient.Rotation = (strokeGradient.Rotation + 1.5) % 360
+		skull.TextColor3 = Color3.fromRGB(
+			0,
+			180 + math.sin(t*2)*70,
+			220 + math.cos(t*2)*35
+		)
+		task.wait(0.02)
+	end
+end)
+
+---------------------------------------------------
+-- DESTROY TOTAL
+---------------------------------------------------
+closeBtn.MouseButton1Click:Connect(function()
+	AIMBOT=false
+	if AIMBOT_CONNECTION then AIMBOT_CONNECTION:Disconnect() end
+	for _,hl in pairs(highlights) do hl:Destroy() end
+	gui:Destroy()
+end)
